@@ -1,0 +1,6 @@
+{
+  "name": "Muslim Daily",
+  "description": "Muslim Daily: Real-time Islamic prayer times, Sehri & Iftar fasting timings, Qibla compass, Hijri calendar, Quran audio & Tasbeeh, AI Islamic Art & Soundscape Studio, Google Maps mosque finder, and Premium subscription by Medical2Wellness Group.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

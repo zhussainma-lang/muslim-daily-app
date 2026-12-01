@@ -1,0 +1,107 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes unless explicitly matched below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidPlan(plan) {
+      return plan in ['TRIAL', 'MONTHLY_19', 'YEARLY_199'];
+    }
+
+    function isValidPaymentOption(option) {
+      return option in ['UPI', 'CARD', 'NETBANKING_PLAY'];
+    }
+
+    function isValidUserAccount(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             data.plan is string &&
+             isValidPlan(data.plan) &&
+             data.paymentOption is string &&
+             isValidPaymentOption(data.paymentOption) &&
+             data.subscriptionActive is bool &&
+             data.trialStartedAt is timestamp &&
+             data.trialStartedAt <= request.time &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      // PII (email/displayName) strictly restricted to the owning authenticated user.
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      // CREATE: New login starts with an unpaid 3-day TRIAL anchored to server time.
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'plan', 'paymentOption', 'subscriptionActive',
+                         'trialStartedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'displayName', 'plan', 'paymentOption',
+                         'subscriptionActive', 'trialStartedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().plan == 'TRIAL' &&
+                       incoming().subscriptionActive == false &&
+                       isValidUserAccount(incoming());
+
+      // UPDATE: Preserve userId, createdAt, and trialStartedAt immutably so 3-day trial cannot be reset.
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().trialStartedAt == existing().trialStartedAt &&
+                       (
+                         // Action 1: Refresh profile metadata or preferred payment option
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'email', 'displayName', 'paymentOption', 'updatedAt'
+                         ]) ||
+                         // Action 2: Activate paid subscription (Monthly ₹19 or Yearly ₹199)
+                         (
+                           incoming().plan in ['MONTHLY_19', 'YEARLY_199'] &&
+                           incoming().subscriptionActive == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'plan', 'paymentOption', 'subscriptionActive', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Revert to trial/unpaid state on cancellation preview or expiry sync
+                         (
+                           incoming().subscriptionActive == false &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'plan', 'paymentOption', 'subscriptionActive', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      // Prevent users from deleting their account document to reset the 3-day free trial.
+      allow delete: if false;
+    }
+  }
+}

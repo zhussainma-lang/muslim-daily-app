@@ -1,0 +1,88 @@
+<resources>
+    <string name="app_name">Muslim Daily</string>
+
+    <!-- Navigation -->
+    <string name="nav_board">Board</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_qibla">Qibla</string>
+    <string name="nav_worship">Worship</string>
+    <string name="nav_mosques">Mosques</string>
+
+    <!-- Prayer Board -->
+    <string name="next_prayer_label">NEXT PRAYER</string>
+    <string name="sehri_ends">Sehri Ends</string>
+    <string name="iftar_starts">Iftar Starts</string>
+    <string name="todays_schedule">Today\'s Schedule</string>
+    <string name="daily_insight">Daily Spiritual Insight</string>
+    <string name="offline_cached_badge">Offline • Cached</string>
+    <string name="syncing_badge">Updating</string>
+    <string name="detect_gps">Detect GPS</string>
+    <string name="search_city">Search City</string>
+    <string name="search_city_hint">Search city (e.g., Istanbul, London, Vijayawada)</string>
+    <string name="no_cities_found">No matching cities found. Try another query.</string>
+    <string name="settings_title">Settings &amp; About</string>
+    <string name="share_insight">Share Insight</string>
+
+    <!-- Calendar -->
+    <string name="hijri_calendar_title">Hijri Calendar</string>
+    <string name="ramadan_mubarak_title">Ramadan Mubarak</string>
+    <string name="ramadan_mubarak_subtitle">Fasting schedule active • Sehri &amp; Iftar highlighted</string>
+    <string name="selected_day_timings">Selected Day Timings</string>
+
+    <!-- Qibla -->
+    <string name="qibla_compass_title">Qibla Compass</string>
+    <string name="qibla_aligned">Aligned with Qibla</string>
+    <string name="qibla_turn_hint">Rotate your phone slowly until the golden Kaaba needle locks</string>
+    <string name="calibration_offset">Manual Calibration Offset</string>
+    <string name="distance_to_makkah">Distance to Makkah</string>
+    <string name="qibla_bearing">Qibla Bearing</string>
+    <string name="sensor_unavailable">Compass magnetometer unavailable on this device. Showing static Qibla bearing.</string>
+
+    <!-- Worship & AI Studio -->
+    <string name="tab_quran_player">Quran</string>
+    <string name="tab_tasbeeh">Tasbeeh</string>
+    <string name="tab_ai_studio">Studio</string>
+    <string name="reciter_name">Mishary Rashid Alafasy</string>
+    <string name="tasbeeh_reset">Reset</string>
+    <string name="tasbeeh_target">Target</string>
+    <string name="tasbeeh_lifetime">Lifetime Dhikr</string>
+    <string name="add_custom_dhikr">Add Custom Dhikr</string>
+
+    <!-- Mosques -->
+    <string name="nearby_mosques_title">Nearby Mosques</string>
+    <string name="get_directions">Directions</string>
+    <string name="refresh_mosques">Refresh Nearby</string>
+    <string name="no_mosques_found">No mosques found within 10 km for this location. Try refreshing or widening search.</string>
+
+    <!-- Subscription & About -->
+    <string name="subscription_title">Muslim Daily Pro</string>
+    <string name="subscription_trial_badge">First 3 Days Free</string>
+    <string name="subscription_monthly_price">₹19 / month</string>
+    <string name="subscription_yearly_price">₹199 / year</string>
+    <string name="about_title">About Medical2Wellness Group</string>
+    <string name="about_org_name">Medical2Wellness Group</string>
+    <string name="about_org_location">Vijayawada, India</string>
+    <string name="about_org_mail">medicalwellness.co.in</string>
+    <string name="about_suggestion_email">medical2wellness@gmail.com</string>
+
+    <!-- Settings -->
+    <string name="appearance_section">Appearance</string>
+    <string name="calculation_section">Prayer Calculation</string>
+    <string name="notifications_section">Adhan &amp; Reminders</string>
+    <string name="enable_notifications">Enable Prayer Reminders</string>
+    <string name="pre_prayer_reminder">10-min Pre-Prayer Alert</string>
+    <string name="notification_sound_label">Default Notification Sound</string>
+    <string name="per_prayer_alerts_title">Per-Prayer Schedule &amp; Sound</string>
+    <string name="test_notification_button">Test Alert</string>
+    <string name="time_format_24h">24-Hour Time Format</string>
+    <string name="offline_data_section">Offline Cache</string>
+
+    <!-- Ramadan Companion -->
+    <string name="ramadan_companion_title">Ramadan Companion</string>
+    <string name="ramadan_days_fasted_label">Days Fasted</string>
+    <string name="ramadan_suhoor_alarm_title">Suhoor Alarm</string>
+    <string name="ramadan_suhoor_alarm_configure">Configure Suhoor Alarm</string>
+    <string name="ramadan_post_iftar_title">Post-Iftar Dua &amp; Reflection</string>
+    <string name="ramadan_post_iftar_cta">Reflect &amp; Dua</string>
+    <string name="ramadan_log_fast">Log Fast</string>
+</resources>
