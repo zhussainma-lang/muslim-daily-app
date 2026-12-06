@@ -1,9 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
@@ -20,6 +24,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Explore
@@ -27,7 +32,9 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Mosque
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,11 +48,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,9 +74,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.ui.theme.AlignedEmerald
 import com.example.ui.theme.DisplayCinzelFamily
 import com.example.ui.viewmodel.AccountUiState
 import com.example.ui.viewmodel.MainViewModel
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 object NavRoutes {
     const val ROUTE_BOARD = "board"
@@ -178,8 +191,8 @@ fun NamazAppShell(
         }
 
         is AccountUiState.Ready -> {
-            if (state.account != null && !subscriptionStatus.hasActiveAccess) {
-                // 3-Day Free Trial has expired and subscriptionActive == false -> Enforce Paywall Charge Gate
+            if (state.account != null && subscriptionStatus.shouldLockToPaymentMode) {
+                // Production mode: Trial/paid period expired -> Enforce Payment Mode
                 SubscriptionScreen(
                     subscriptionStatus = subscriptionStatus,
                     billingState = playBillingState,
@@ -224,6 +237,15 @@ fun NamazAppShell(
     val locationSearchState by viewModel.locationSearchState.collectAsStateWithLifecycle()
 
     var showLocationSheet by rememberSaveable { mutableStateOf(false) }
+    var rechargeDialogDismissed by rememberSaveable { mutableStateOf(false) }
+    val expiryDateLabel = remember(subscriptionStatus.paidExpiresAtMillis) {
+        if (subscriptionStatus.paidExpiresAtMillis > 0L) {
+            Instant.ofEpochMilli(subscriptionStatus.paidExpiresAtMillis)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+                .format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
+        } else null
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -250,10 +272,13 @@ fun NamazAppShell(
                             Surface(
                                 onClick = { navController.navigate(NavRoutes.ROUTE_SUBSCRIPTION) },
                                 shape = MaterialTheme.shapes.small,
-                                color = if (subscriptionStatus.isSubscriptionPaid) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                color = when {
+                                    subscriptionStatus.isRechargeReminderDue ->
+                                        MaterialTheme.colorScheme.errorContainer
+                                    subscriptionStatus.hasActivePaidSubscription ->
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    else ->
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                 },
                                 modifier = Modifier
                                     .padding(end = 6.dp)
@@ -265,19 +290,37 @@ fun NamazAppShell(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.WorkspacePremium,
-                                        contentDescription = "Muslim Daily Pro",
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        imageVector = if (subscriptionStatus.isRechargeReminderDue) {
+                                            Icons.Filled.NotificationsActive
+                                        } else {
+                                            Icons.Filled.WorkspacePremium
+                                        },
+                                        contentDescription = "Muslim Daily Subscription",
+                                        tint = if (subscriptionStatus.isRechargeReminderDue) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = when {
-                                            subscriptionStatus.isSubscriptionPaid -> "PRO"
-                                            subscriptionStatus.isInFreeTrial -> "TRIAL ${subscriptionStatus.trialDaysRemaining}D"
-                                            else -> "UPGRADE"
+                                            subscriptionStatus.isRechargeReminderDue ->
+                                                "RECHARGE ${subscriptionStatus.paidDaysRemaining}D"
+                                            subscriptionStatus.hasActivePaidSubscription ->
+                                                "PRO • ${subscriptionStatus.paidDaysRemaining}D"
+                                            subscriptionStatus.isInFreeTrial ->
+                                                "FREE ${subscriptionStatus.trialDaysRemaining}D"
+                                            subscriptionStatus.isFreeContinuationAfterTrial ->
+                                                "FREE MODE"
+                                            else -> "PLANS"
                                         },
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = if (subscriptionStatus.isRechargeReminderDue) {
+                                            MaterialTheme.colorScheme.onErrorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        }
                                     )
                                 }
                             }
@@ -400,11 +443,125 @@ fun NamazAppShell(
                     }
                 }
 
-                NavHost(
-                    navController = navController,
-                    startDestination = NavRoutes.ROUTE_BOARD,
-                    modifier = Modifier.weight(1f)
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (!isFullScreenSubRoute && subscriptionStatus.isRechargeReminderDue) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .testTag("recharge_reminder_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.NotificationsActive,
+                                    contentDescription = "Recharge reminder",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Plan ending in ${subscriptionStatus.paidDaysRemaining} day(s)",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                    Text(
+                                        text = "Please recharge (${subscriptionStatus.activePlan.priceLabel}) before ending to keep access.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                                Button(
+                                    onClick = { navController.navigate(NavRoutes.ROUTE_SUBSCRIPTION) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("banner_recharge_button")
+                                ) {
+                                    Text("Recharge", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    } else if (!isFullScreenSubRoute && subscriptionStatus.hasActivePaidSubscription) {
+                        Surface(
+                            color = AlignedEmerald.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, AlignedEmerald.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .clickable { navController.navigate(NavRoutes.ROUTE_SUBSCRIPTION) }
+                                .testTag("paid_days_remaining_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${subscriptionStatus.activePlan.title} • ${subscriptionStatus.paidDaysRemaining} day(s) remaining",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = AlignedEmerald
+                                )
+                                if (expiryDateLabel != null) {
+                                    Text(
+                                        text = "Ends $expiryDateLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else if (!isFullScreenSubRoute && subscriptionStatus.isFreeContinuationAfterTrial) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .clickable { navController.navigate(NavRoutes.ROUTE_SUBSCRIPTION) }
+                                .testTag("free_continuation_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "3-day trial finished • Free access continues until production",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "Plans",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    NavHost(
+                        navController = navController,
+                        startDestination = NavRoutes.ROUTE_BOARD,
+                        modifier = Modifier.weight(1f)
+                    ) {
                     composable(NavRoutes.ROUTE_BOARD) {
                         PrayerBoardScreen(
                             boardState = boardState,
@@ -538,8 +695,58 @@ fun NamazAppShell(
                         )
                     }
                 }
+                }
             }
         }
+    }
+
+    if (subscriptionStatus.isRechargeReminderDue &&
+        !rechargeDialogDismissed &&
+        !isFullScreenSubRoute
+    ) {
+        AlertDialog(
+            onDismissRequest = { rechargeDialogDismissed = true },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.NotificationsActive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text(
+                    text = "Recharge Reminder • ${subscriptionStatus.paidDaysRemaining} Day(s) Left",
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = DisplayCinzelFamily)
+                )
+            },
+            text = {
+                Text(
+                    text = "Your ${subscriptionStatus.activePlan.title} plan expires in ${subscriptionStatus.paidDaysRemaining} day(s)" +
+                        (expiryDateLabel?.let { " ($it)" } ?: "") +
+                        ". Please recharge before your plan ends to avoid returning to Payment Mode.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        rechargeDialogDismissed = true
+                        navController.navigate(NavRoutes.ROUTE_SUBSCRIPTION)
+                    },
+                    modifier = Modifier.testTag("dialog_recharge_now_button")
+                ) {
+                    Text("Recharge Now")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { rechargeDialogDismissed = true },
+                    modifier = Modifier.testTag("dialog_recharge_later_button")
+                ) {
+                    Text("Remind Later")
+                }
+            }
+        )
     }
 
     if (showLocationSheet) {

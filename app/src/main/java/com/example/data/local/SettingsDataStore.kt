@@ -303,8 +303,8 @@ class SettingsDataStore(private val context: Context) {
     val subscriptionFlow: Flow<SubscriptionStatus> = context.settingsDataStore.data.map { prefs ->
         val planStr = prefs[Keys.SUBSCRIPTION_PLAN] ?: SubscriptionPlan.FREE.name
         val plan = when (planStr) {
-            "MONTHLY_9", SubscriptionPlan.MONTHLY_19.name -> SubscriptionPlan.MONTHLY_19
-            "YEARLY_99", SubscriptionPlan.YEARLY_199.name -> SubscriptionPlan.YEARLY_199
+            "MONTHLY_9", "MONTHLY_19", SubscriptionPlan.MONTHLY_29.name -> SubscriptionPlan.MONTHLY_29
+            "YEARLY_99", "YEARLY_199", SubscriptionPlan.YEARLY_299.name -> SubscriptionPlan.YEARLY_299
             else -> runCatching { SubscriptionPlan.valueOf(planStr) }.getOrDefault(SubscriptionPlan.FREE)
         }
         val started = prefs[Keys.TRIAL_STARTED_MILLIS] ?: 0L

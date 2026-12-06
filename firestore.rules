@@ -23,7 +23,7 @@ service cloud.firestore {
     }
 
     function isValidPlan(plan) {
-      return plan in ['TRIAL', 'MONTHLY_19', 'YEARLY_199'];
+      return plan in ['TRIAL', 'MONTHLY_29', 'YEARLY_299', 'MONTHLY_19', 'YEARLY_199'];
     }
 
     function isValidPaymentOption(option) {
@@ -42,6 +42,8 @@ service cloud.firestore {
              data.subscriptionActive is bool &&
              data.trialStartedAt is timestamp &&
              data.trialStartedAt <= request.time &&
+             (!('paidStartedAt' in data) || (data.paidStartedAt is timestamp && data.paidStartedAt <= request.time)) &&
+             (!('paidUntil' in data) || (data.paidUntil is timestamp)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -83,12 +85,20 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'email', 'displayName', 'paymentOption', 'updatedAt'
                          ]) ||
-                         // Action 2: Activate paid subscription (Monthly ₹19 or Yearly ₹199)
+                         // Action 2: Activate or recharge paid subscription (Monthly ₹29 = 30d or Yearly ₹299 = 365d)
                          (
-                           incoming().plan in ['MONTHLY_19', 'YEARLY_199'] &&
+                           incoming().plan in ['MONTHLY_29', 'YEARLY_299'] &&
                            incoming().subscriptionActive == true &&
+                           incoming().paidStartedAt is timestamp &&
+                           incoming().paidStartedAt <= request.time &&
+                           incoming().paidUntil is timestamp &&
+                           incoming().paidUntil > request.time &&
+                           (
+                             (incoming().plan == 'MONTHLY_29' && incoming().paidUntil <= request.time + duration.value(38, 'd')) ||
+                             (incoming().plan == 'YEARLY_299' && incoming().paidUntil <= request.time + duration.value(373, 'd'))
+                           ) &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
-                             'plan', 'paymentOption', 'subscriptionActive', 'updatedAt'
+                             'plan', 'paymentOption', 'subscriptionActive', 'paidStartedAt', 'paidUntil', 'updatedAt'
                            ])
                          ) ||
                          // Action 3: Revert to trial/unpaid state on cancellation preview or expiry sync

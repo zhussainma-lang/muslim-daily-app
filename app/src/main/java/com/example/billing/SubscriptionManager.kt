@@ -23,8 +23,8 @@ import kotlinx.coroutines.flow.update
 private const val TAG = "BillingManager"
 
 object SubscriptionProducts {
-    const val MONTHLY_19 = "muslim_daily_monthly_19"
-    const val YEARLY_199 = "muslim_daily_yearly_199"
+    const val MONTHLY_29 = "muslim_daily_monthly_29"
+    const val YEARLY_299 = "muslim_daily_yearly_299"
 }
 
 data class PlayBillingState(
@@ -84,11 +84,11 @@ class SubscriptionBillingManager(
     private fun querySubscriptionProducts() {
         val products = listOf(
             QueryProductDetailsParams.Product.newBuilder()
-                .setProductId(SubscriptionProducts.MONTHLY_19)
+                .setProductId(SubscriptionProducts.MONTHLY_29)
                 .setProductType(BillingClient.ProductType.SUBS)
                 .build(),
             QueryProductDetailsParams.Product.newBuilder()
-                .setProductId(SubscriptionProducts.YEARLY_199)
+                .setProductId(SubscriptionProducts.YEARLY_299)
                 .setProductType(BillingClient.ProductType.SUBS)
                 .build()
         )
@@ -122,8 +122,8 @@ class SubscriptionBillingManager(
      */
     fun launchPlayBilling(activity: Activity, plan: SubscriptionPlan): Boolean {
         val productId = when (plan) {
-            SubscriptionPlan.MONTHLY_19 -> SubscriptionProducts.MONTHLY_19
-            SubscriptionPlan.YEARLY_199 -> SubscriptionProducts.YEARLY_199
+            SubscriptionPlan.MONTHLY_29 -> SubscriptionProducts.MONTHLY_29
+            SubscriptionPlan.YEARLY_299 -> SubscriptionProducts.YEARLY_299
             SubscriptionPlan.FREE, SubscriptionPlan.TRIAL -> return false
         }
         val details = _billingState.value.productsById[productId] ?: return false
@@ -160,10 +160,10 @@ class SubscriptionBillingManager(
                 billingClient.acknowledgePurchase(ackParams) { }
             }
             when {
-                purchase.products.contains(SubscriptionProducts.YEARLY_199) ->
-                    onPlanConfirmed(SubscriptionPlan.YEARLY_199)
-                purchase.products.contains(SubscriptionProducts.MONTHLY_19) ->
-                    onPlanConfirmed(SubscriptionPlan.MONTHLY_19)
+                purchase.products.contains(SubscriptionProducts.YEARLY_299) ->
+                    onPlanConfirmed(SubscriptionPlan.YEARLY_299)
+                purchase.products.contains(SubscriptionProducts.MONTHLY_29) ->
+                    onPlanConfirmed(SubscriptionPlan.MONTHLY_29)
             }
         }
     }

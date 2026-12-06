@@ -243,12 +243,13 @@ enum class SubscriptionPlan(
     val title: String,
     val priceLabel: String,
     val billingCycle: String,
-    val trialNote: String
+    val trialNote: String,
+    val durationDays: Int
 ) {
-    FREE("Trial Ended", "₹0", "Expired", "Upgrade to Monthly ₹19 or Yearly ₹199 to continue"),
-    TRIAL("3-Day Free Trial", "₹0", "First 3 days free", "Full access for 3 days • then ₹19/mo or ₹199/yr"),
-    MONTHLY_19("Monthly Pro", "₹19", "per month", "After 3-day free trial • ₹19/month"),
-    YEARLY_199("Yearly Pro", "₹199", "per year", "After 3-day free trial • ₹199/year (Save ₹29)")
+    FREE("Free Access", "₹0", "Pre-Production", "Free access continues after 3-day trial • Pro: ₹29/mo or ₹299/yr", 0),
+    TRIAL("3-Day Free Trial", "₹0", "First 3 days free", "Full access for 3 days (continues free until production) • ₹29/mo or ₹299/yr", 3),
+    MONTHLY_29("Monthly Pro", "₹29", "per month", "30 days access • ₹29/month", 30),
+    YEARLY_299("Yearly Pro", "₹299", "per year", "365 days access • ₹299/year (Save ₹49)", 365)
 }
 
 data class SubscriptionStatus(
@@ -256,30 +257,61 @@ data class SubscriptionStatus(
     val trialStartedAtMillis: Long = 0L,
     val isSubscriptionPaid: Boolean = false,
     val selectedPaymentOption: PaymentOption = PaymentOption.UPI,
-    val isCloudSynced: Boolean = false
+    val isCloudSynced: Boolean = false,
+    val paidStartedAtMillis: Long = 0L,
+    val paidExpiresAtMillis: Long = 0L,
+    val referenceNowMillis: Long = System.currentTimeMillis()
 ) {
+    companion object {
+        const val DAY_MILLIS = 24L * 60L * 60L * 1000L
+        const val HOUR_MILLIS = 60L * 60L * 1000L
+        const val RECHARGE_REMINDER_WINDOW_DAYS = 7
+        /**
+         * Pre-production: false lets users continue using the app freely after the 3-day trial
+         * until live payment links are enabled in production. Flip to true at production launch.
+         */
+        const val PRODUCTION_PAYMENT_REQUIRED = false
+    }
+
     val isPro: Boolean
-        get() = activePlan == SubscriptionPlan.MONTHLY_19 ||
-            activePlan == SubscriptionPlan.YEARLY_199 ||
+        get() = activePlan == SubscriptionPlan.MONTHLY_29 ||
+            activePlan == SubscriptionPlan.YEARLY_299 ||
             isSubscriptionPaid
 
     val trialDaysRemaining: Int
         get() {
             if (isSubscriptionPaid || activePlan == SubscriptionPlan.FREE || trialStartedAtMillis <= 0L) return 0
-            val elapsedMs = (System.currentTimeMillis() - trialStartedAtMillis).coerceAtLeast(0L)
-            val threeDaysMs = 3L * 24L * 60L * 60L * 1000L
+            val elapsedMs = (referenceNowMillis - trialStartedAtMillis).coerceAtLeast(0L)
+            val threeDaysMs = 3L * DAY_MILLIS
             val remainingMs = (threeDaysMs - elapsedMs).coerceAtLeast(0L)
-            return ((remainingMs + (24L * 60L * 60L * 1000L - 1)) / (24L * 60L * 60L * 1000L)).toInt()
+            return ((remainingMs + (DAY_MILLIS - 1)) / DAY_MILLIS).toInt()
         }
 
     val trialHoursRemaining: Int
         get() {
             if (isSubscriptionPaid || activePlan == SubscriptionPlan.FREE || trialStartedAtMillis <= 0L) return 0
-            val elapsedMs = (System.currentTimeMillis() - trialStartedAtMillis).coerceAtLeast(0L)
-            val threeDaysMs = 3L * 24L * 60L * 60L * 1000L
+            val elapsedMs = (referenceNowMillis - trialStartedAtMillis).coerceAtLeast(0L)
+            val threeDaysMs = 3L * DAY_MILLIS
             val remainingMs = (threeDaysMs - elapsedMs).coerceAtLeast(0L)
-            return ((remainingMs + (60L * 60L * 1000L - 1)) / (60L * 60L * 1000L)).toInt()
+            return ((remainingMs + (HOUR_MILLIS - 1)) / HOUR_MILLIS).toInt()
         }
+
+    val paidDaysRemaining: Int
+        get() {
+            if (!isSubscriptionPaid) return 0
+            if (paidExpiresAtMillis <= 0L) return activePlan.durationDays
+            val remainingMs = (paidExpiresAtMillis - referenceNowMillis).coerceAtLeast(0L)
+            return ((remainingMs + (DAY_MILLIS - 1)) / DAY_MILLIS).toInt()
+        }
+
+    val isPaidExpired: Boolean
+        get() = isSubscriptionPaid && paidExpiresAtMillis > 0L && paidDaysRemaining == 0
+
+    val hasActivePaidSubscription: Boolean
+        get() = isSubscriptionPaid && !isPaidExpired
+
+    val isRechargeReminderDue: Boolean
+        get() = hasActivePaidSubscription && paidDaysRemaining in 1..RECHARGE_REMINDER_WINDOW_DAYS
 
     val isInFreeTrial: Boolean
         get() = !isSubscriptionPaid && activePlan != SubscriptionPlan.FREE && trialDaysRemaining > 0
@@ -291,7 +323,20 @@ data class SubscriptionStatus(
             )
 
     val hasActiveAccess: Boolean
-        get() = isSubscriptionPaid || isInFreeTrial
+        get() = hasActivePaidSubscription || isInFreeTrial
+
+    val isFreeContinuationAfterTrial: Boolean
+        get() = !PRODUCTION_PAYMENT_REQUIRED && !hasActivePaidSubscription && isTrialExpired
+
+    val shouldLockToPaymentMode: Boolean
+        get() = PRODUCTION_PAYMENT_REQUIRED && !hasActiveAccess
+
+    val activeDaysRemaining: Int
+        get() = when {
+            hasActivePaidSubscription -> paidDaysRemaining
+            isInFreeTrial -> trialDaysRemaining
+            else -> 0
+        }
 }
 
 

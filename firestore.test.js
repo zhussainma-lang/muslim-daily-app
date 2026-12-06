@@ -95,22 +95,39 @@ test("Authenticated user creates own 3-day TRIAL account and upgrades to paid Mo
   );
 
   // Mirror UserAccountRepository.activatePaidSubscription() after 3-day trial charge
+  const nowMs = Date.now();
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      plan: "MONTHLY_19",
+      plan: "MONTHLY_29",
       paymentOption: "UPI",
       subscriptionActive: true,
-      updatedAt: new Date(Date.now() - 1000),
+      paidStartedAt: new Date(nowMs - 1000),
+      paidUntil: new Date(nowMs + 30 * 24 * 60 * 60 * 1000),
+      updatedAt: new Date(nowMs - 1000),
     })
   );
 
-  // Upgrade to Yearly ₹199
+  // Reject tampered paidUntil beyond plan limit (e.g., 90 days on Monthly)
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      plan: "MONTHLY_29",
+      paymentOption: "UPI",
+      subscriptionActive: true,
+      paidStartedAt: new Date(nowMs - 500),
+      paidUntil: new Date(nowMs + 90 * 24 * 60 * 60 * 1000),
+      updatedAt: new Date(nowMs - 500),
+    })
+  );
+
+  // Upgrade / Recharge to Yearly ₹299 (365 days)
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      plan: "YEARLY_199",
+      plan: "YEARLY_299",
       paymentOption: "NETBANKING_PLAY",
       subscriptionActive: true,
-      updatedAt: new Date(Date.now() - 500),
+      paidStartedAt: new Date(nowMs - 500),
+      paidUntil: new Date(nowMs + 365 * 24 * 60 * 60 * 1000),
+      updatedAt: new Date(nowMs - 500),
     })
   );
 });
@@ -123,7 +140,7 @@ test("Security invariants: cannot reset trialStartedAt, cannot delete account do
   await assertFails(
     aliceDb.collection("users").doc("alice_forged_1").set({
       userId: ALICE_UID,
-      plan: "YEARLY_199",
+      plan: "YEARLY_299",
       paymentOption: "UPI",
       subscriptionActive: true,
       trialStartedAt: created,
@@ -213,7 +230,7 @@ test("Cross-user isolation: Alice cannot read or modify Bob's account document",
   await assertFails(aliceDb.collection("users").doc(BOB_UID).get());
   await assertFails(
     aliceDb.collection("users").doc(BOB_UID).update({
-      plan: "YEARLY_199",
+      plan: "YEARLY_299",
       subscriptionActive: true,
       updatedAt: new Date(Date.now() - 1000),
     })

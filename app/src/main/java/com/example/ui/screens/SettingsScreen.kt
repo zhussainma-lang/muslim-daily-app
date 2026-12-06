@@ -68,6 +68,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -75,6 +77,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.BuildConfig
 import com.example.R
 import com.example.domain.model.CalculationMethod
 import com.example.domain.model.Madhhab
@@ -201,18 +204,26 @@ fun SettingsScreen(
                                 Column {
                                     Text(
                                         text = when {
-                                            subscriptionStatus.isSubscriptionPaid ->
-                                                "${subscriptionStatus.activePlan.title} Active"
+                                            subscriptionStatus.isRechargeReminderDue ->
+                                                "${subscriptionStatus.activePlan.title} • ${subscriptionStatus.paidDaysRemaining} Day(s) Left (Recharge)"
+                                            subscriptionStatus.hasActivePaidSubscription ->
+                                                "${subscriptionStatus.activePlan.title} • ${subscriptionStatus.paidDaysRemaining} Day(s) Remaining"
                                             subscriptionStatus.isInFreeTrial ->
                                                 "3-Day Free Trial • ${subscriptionStatus.trialDaysRemaining} Day(s) Left"
+                                            subscriptionStatus.isFreeContinuationAfterTrial ->
+                                                "Free Access Active (Pre-Production)"
                                             else ->
-                                                "Muslim Daily Pro • First 3 Days Free"
+                                                "Payment Mode • First 3 Days Free"
                                         },
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     Text(
-                                        text = "Monthly ₹19/mo • Yearly ₹199/yr • ${subscriptionStatus.selectedPaymentOption.title}",
+                                        text = if (subscriptionStatus.isRechargeReminderDue) {
+                                            "Ending within 7 days — tap to recharge (${subscriptionStatus.activePlan.priceLabel})"
+                                        } else {
+                                            "Monthly ₹29 (30d) • Yearly ₹299 (365d) • ${subscriptionStatus.selectedPaymentOption.title}"
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                     )
@@ -643,31 +654,39 @@ fun SettingsScreen(
                 }
             }
 
-            // About Medical2Wellness Group Section
+            // About Medical2Wellness Section
             item {
                 SettingsSectionCard(title = stringResource(R.string.about_title)) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.testTag("about_medical2wellness_card")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_muslim_daily_emblem),
-                                contentDescription = "Muslim Daily Logo",
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                            )
-                            Column {
+                            Surface(
+                                color = Color.White,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                                modifier = Modifier.size(64.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.img_medical2wellness_logo),
+                                    contentDescription = "Medical2Wellness Logo",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(6.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = stringResource(R.string.app_name),
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Version 1.0 • Spiritual & Daily Prayer Companion",
+                                    text = "Version ${BuildConfig.VERSION_NAME} • Spiritual & Daily Prayer Companion",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -686,7 +705,7 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = stringResource(R.string.about_org_name),
-                                style = MaterialTheme.typography.bodyLarge
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }
 
@@ -718,7 +737,7 @@ fun SettingsScreen(
                             )
                             Column {
                                 Text(
-                                    text = "App Suggestions / Mail: ${stringResource(R.string.about_suggestion_email)}",
+                                    text = "Mail: ${stringResource(R.string.about_suggestion_email)}",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )

@@ -57,11 +57,11 @@
     <!-- Subscription & About -->
     <string name="subscription_title">Muslim Daily Pro</string>
     <string name="subscription_trial_badge">First 3 Days Free</string>
-    <string name="subscription_monthly_price">₹19 / month</string>
-    <string name="subscription_yearly_price">₹199 / year</string>
-    <string name="about_title">About Medical2Wellness Group</string>
-    <string name="about_org_name">Medical2Wellness Group</string>
-    <string name="about_org_location">Vijayawada, India</string>
+    <string name="subscription_monthly_price">₹29 / month</string>
+    <string name="subscription_yearly_price">₹299 / year</string>
+    <string name="about_title">About Medical2Wellness</string>
+    <string name="about_org_name">Medical2Wellness</string>
+    <string name="about_org_location">Vijayawada, 520012, India</string>
     <string name="about_org_mail">medicalwellness.co.in</string>
     <string name="about_suggestion_email">medical2wellness@gmail.com</string>
 

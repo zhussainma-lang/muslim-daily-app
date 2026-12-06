@@ -297,8 +297,8 @@ fun AuthScreen(
 
                         listOf(
                             "Full 3-day free access tied securely to your account",
-                            "After 3 days: Monthly ₹19/month or Yearly ₹199/year",
-                            "Pay easily via UPI, Card, NetBanking or Play Balance",
+                            "Free access continues after 3 days until production launch",
+                            "Production plans: Monthly ₹29/month or Yearly ₹299/year",
                             "Adhan reminders, Suhoor alarm & Ramadan fasting tracker"
                         ).forEach { item ->
                             Row(
@@ -385,7 +385,7 @@ fun AuthScreen(
                 }
 
                 Text(
-                    text = "Medical2Wellness Group • Vijayawada\nSuggestions: medical2wellness@gmail.com",
+                    text = "Medical2Wellness • Vijayawada, 520012, India\nMail: medical2wellness@gmail.com",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center

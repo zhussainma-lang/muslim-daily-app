@@ -19,7 +19,7 @@
         },
         "plan": {
           "type": "string",
-          "enum": ["TRIAL", "MONTHLY_19", "YEARLY_199"],
+          "enum": ["TRIAL", "MONTHLY_29", "YEARLY_299"],
           "description": "Current account trial or Pro subscription tier."
         },
         "paymentOption": {
@@ -29,12 +29,22 @@
         },
         "subscriptionActive": {
           "type": "boolean",
-          "description": "Whether a paid ₹19/month or ₹199/year subscription has been charged/activated."
+          "description": "Whether a paid ₹29/month or ₹299/year subscription has been charged/activated."
         },
         "trialStartedAt": {
           "type": "string",
           "format": "date-time",
           "description": "Immutable server timestamp (FieldValue.serverTimestamp()) recorded on first sign-in for the 3-day free trial."
+        },
+        "paidStartedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the current paid Monthly/Yearly period started or was recharged."
+        },
+        "paidUntil": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the current paid subscription period expires (30 days for Monthly, 365 days for Yearly)."
         },
         "createdAt": {
           "type": "string",

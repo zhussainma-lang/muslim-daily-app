@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.util.Date
 
 @Keep
 @IgnoreExtraProperties
@@ -37,22 +38,32 @@ data class UserAccount(
     val paymentOption: String = PaymentOption.UPI.name,
     val subscriptionActive: Boolean = false,
     @ServerTimestamp val trialStartedAt: Timestamp? = null,
+    @ServerTimestamp val paidStartedAt: Timestamp? = null,
+    val paidUntil: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun toSubscriptionStatus(): SubscriptionStatus {
-        val parsedPlan = enumValues<SubscriptionPlan>().firstOrNull { it.name == plan }
-            ?: SubscriptionPlan.TRIAL
+    fun toSubscriptionStatus(nowMillis: Long = System.currentTimeMillis()): SubscriptionStatus {
+        val parsedPlan = when (plan) {
+            "MONTHLY_19", SubscriptionPlan.MONTHLY_29.name -> SubscriptionPlan.MONTHLY_29
+            "YEARLY_199", SubscriptionPlan.YEARLY_299.name -> SubscriptionPlan.YEARLY_299
+            else -> enumValues<SubscriptionPlan>().firstOrNull { it.name == plan } ?: SubscriptionPlan.TRIAL
+        }
         val parsedOption = enumValues<PaymentOption>().firstOrNull { it.name == paymentOption }
             ?: PaymentOption.UPI
-        val trialMillis = trialStartedAt?.toDate()?.time ?: System.currentTimeMillis()
+        val trialMillis = trialStartedAt?.toDate()?.time ?: nowMillis
+        val paidStartMs = paidStartedAt?.toDate()?.time ?: 0L
+        val paidUntilMs = paidUntil?.toDate()?.time ?: 0L
         return SubscriptionStatus(
             activePlan = parsedPlan,
             trialStartedAtMillis = trialMillis,
             isSubscriptionPaid = subscriptionActive &&
-                (parsedPlan == SubscriptionPlan.MONTHLY_19 || parsedPlan == SubscriptionPlan.YEARLY_199),
+                (parsedPlan == SubscriptionPlan.MONTHLY_29 || parsedPlan == SubscriptionPlan.YEARLY_299),
             selectedPaymentOption = parsedOption,
-            isCloudSynced = true
+            isCloudSynced = true,
+            paidStartedAtMillis = paidStartMs,
+            paidExpiresAtMillis = paidUntilMs,
+            referenceNowMillis = nowMillis
         )
     }
 }
@@ -187,20 +198,29 @@ class UserAccountRepository(
     suspend fun activatePaidSubscription(
         userId: String,
         plan: SubscriptionPlan,
-        paymentOption: PaymentOption
+        paymentOption: PaymentOption,
+        currentPaidUntilMillis: Long = 0L
     ): Result<Unit> {
         val path = "users/$userId"
         return try {
             val uid = requireUserId(userId)
-            require(plan == SubscriptionPlan.MONTHLY_19 || plan == SubscriptionPlan.YEARLY_199) {
-                "Only Monthly ₹19 or Yearly ₹199 plans can be activated for billing."
+            require(plan == SubscriptionPlan.MONTHLY_29 || plan == SubscriptionPlan.YEARLY_299) {
+                "Only Monthly ₹29 or Yearly ₹299 plans can be activated for billing."
             }
+            val nowMs = System.currentTimeMillis()
+            val maxCarryOverMs = SubscriptionStatus.RECHARGE_REMINDER_WINDOW_DAYS.toLong() * SubscriptionStatus.DAY_MILLIS
+            val baseMillis = currentPaidUntilMillis.coerceIn(nowMs, nowMs + maxCarryOverMs)
+            val durationMillis = plan.durationDays.toLong() * SubscriptionStatus.DAY_MILLIS
+            val expiresAt = Timestamp(Date(baseMillis + durationMillis))
+
             db.collection("users").document(uid)
                 .update(
                     mapOf(
                         "plan" to plan.name,
                         "paymentOption" to paymentOption.name,
                         "subscriptionActive" to true,
+                        "paidStartedAt" to FieldValue.serverTimestamp(),
+                        "paidUntil" to expiresAt,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )

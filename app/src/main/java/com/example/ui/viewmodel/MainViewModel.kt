@@ -37,6 +37,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -164,14 +166,22 @@ class MainViewModel(
             initialValue = AccountUiState.Loading
         )
 
-    val subscriptionStatus: StateFlow<SubscriptionStatus> = accountState
-        .map { state ->
-            when (state) {
-                is AccountUiState.Ready -> state.account?.toSubscriptionStatus() ?: SubscriptionStatus()
-                else -> SubscriptionStatus()
-            }
+    private val clockMillisFlow = flow {
+        while (currentCoroutineContext().isActive) {
+            emit(System.currentTimeMillis())
+            delay(60_000L)
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, SubscriptionStatus())
+    }
+
+    val subscriptionStatus: StateFlow<SubscriptionStatus> = combine(
+        accountState,
+        clockMillisFlow
+    ) { state, nowMillis ->
+        when (state) {
+            is AccountUiState.Ready -> state.account?.toSubscriptionStatus(nowMillis) ?: SubscriptionStatus(referenceNowMillis = nowMillis)
+            else -> SubscriptionStatus(referenceNowMillis = nowMillis)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SubscriptionStatus())
 
     private val billingManager: SubscriptionBillingManager by lazy {
         SubscriptionBillingManager(app) { confirmedPlan ->
@@ -179,7 +189,8 @@ class MainViewModel(
                 val result = userAccountRepository.activatePaidSubscription(
                     userId = currentUserId,
                     plan = confirmedPlan,
-                    paymentOption = _selectedPaymentOption.value
+                    paymentOption = _selectedPaymentOption.value,
+                    currentPaidUntilMillis = subscriptionStatus.value.paidExpiresAtMillis
                 )
                 result.onFailure { err ->
                     _accountActionError.value = err.localizedMessage ?: "Failed to record subscription."
@@ -577,7 +588,7 @@ class MainViewModel(
     }
 
     fun subscribeOrPay(activity: Activity?, plan: SubscriptionPlan, paymentOption: PaymentOption) {
-        if (plan != SubscriptionPlan.MONTHLY_19 && plan != SubscriptionPlan.YEARLY_199) return
+        if (plan != SubscriptionPlan.MONTHLY_29 && plan != SubscriptionPlan.YEARLY_299) return
         _selectedPaymentOption.value = paymentOption
         _accountActionError.value = null
 
@@ -586,12 +597,13 @@ class MainViewModel(
             if (launchedPlaySheet) return
         }
 
-        // When Play Console SKUs aren't published in emulator/sandbox preview, record paid tier & payment option in Firestore
+        // Pre-production: if no Play Billing SKU/payment link is active yet, record paid days preview in Firestore
         viewModelScope.launch {
             userAccountRepository.activatePaidSubscription(
                 userId = currentUserId,
                 plan = plan,
-                paymentOption = paymentOption
+                paymentOption = paymentOption,
+                currentPaidUntilMillis = subscriptionStatus.value.paidExpiresAtMillis
             ).onFailure { err ->
                 _accountActionError.value = err.localizedMessage ?: "Unable to complete payment update."
             }

@@ -83,27 +83,27 @@ class ExampleUnitTest {
 
         val now = System.currentTimeMillis()
         val monthlyTrial = SubscriptionStatus(
-            activePlan = SubscriptionPlan.MONTHLY_19,
+            activePlan = SubscriptionPlan.MONTHLY_29,
             trialStartedAtMillis = now
         )
         assertTrue(monthlyTrial.isPro)
         assertTrue(monthlyTrial.isInFreeTrial)
         assertEquals(3, monthlyTrial.trialDaysRemaining)
-        assertEquals("₹19", SubscriptionPlan.MONTHLY_19.priceLabel)
+        assertEquals("₹29", SubscriptionPlan.MONTHLY_29.priceLabel)
 
         val twoDaysAgo = now - (2L * 24L * 60L * 60L * 1000L) - 1000L
         val yearlyLastDayTrial = SubscriptionStatus(
-            activePlan = SubscriptionPlan.YEARLY_199,
+            activePlan = SubscriptionPlan.YEARLY_299,
             trialStartedAtMillis = twoDaysAgo
         )
         assertTrue(yearlyLastDayTrial.isPro)
         assertTrue(yearlyLastDayTrial.isInFreeTrial)
         assertEquals(1, yearlyLastDayTrial.trialDaysRemaining)
-        assertEquals("₹199", SubscriptionPlan.YEARLY_199.priceLabel)
+        assertEquals("₹299", SubscriptionPlan.YEARLY_299.priceLabel)
 
         val fourDaysAgo = now - (4L * 24L * 60L * 60L * 1000L)
         val expiredTrial = SubscriptionStatus(
-            activePlan = SubscriptionPlan.YEARLY_199,
+            activePlan = SubscriptionPlan.YEARLY_299,
             trialStartedAtMillis = fourDaysAgo
         )
         assertTrue(expiredTrial.isPro)
@@ -111,6 +111,8 @@ class ExampleUnitTest {
         assertEquals(0, expiredTrial.trialDaysRemaining)
         assertTrue(expiredTrial.isTrialExpired)
         assertFalse(expiredTrial.hasActiveAccess)
+        assertTrue(expiredTrial.isFreeContinuationAfterTrial)
+        assertFalse(expiredTrial.shouldLockToPaymentMode)
 
         val loginTrialDay1 = SubscriptionStatus(
             activePlan = SubscriptionPlan.TRIAL,
@@ -124,15 +126,37 @@ class ExampleUnitTest {
         assertEquals(3, loginTrialDay1.trialDaysRemaining)
 
         val paidMonthlyAfterTrial = SubscriptionStatus(
-            activePlan = SubscriptionPlan.MONTHLY_19,
+            activePlan = SubscriptionPlan.MONTHLY_29,
             trialStartedAtMillis = fourDaysAgo,
             isSubscriptionPaid = true,
-            isCloudSynced = true
+            isCloudSynced = true,
+            paidStartedAtMillis = now,
+            paidExpiresAtMillis = now + (30L * SubscriptionStatus.DAY_MILLIS),
+            referenceNowMillis = now
         )
         assertTrue(paidMonthlyAfterTrial.isPro)
         assertFalse(paidMonthlyAfterTrial.isInFreeTrial)
         assertFalse(paidMonthlyAfterTrial.isTrialExpired)
         assertTrue(paidMonthlyAfterTrial.hasActiveAccess)
+        assertTrue(paidMonthlyAfterTrial.hasActivePaidSubscription)
+        assertEquals(30, paidMonthlyAfterTrial.paidDaysRemaining)
+        assertFalse(paidMonthlyAfterTrial.isRechargeReminderDue)
+
+        val paidSixDaysLeft = paidMonthlyAfterTrial.copy(
+            referenceNowMillis = now + (24L * SubscriptionStatus.DAY_MILLIS) + 1000L
+        )
+        assertEquals(6, paidSixDaysLeft.paidDaysRemaining)
+        assertTrue(paidSixDaysLeft.isRechargeReminderDue)
+        assertTrue(paidSixDaysLeft.hasActiveAccess)
+        assertFalse(paidSixDaysLeft.isPaidExpired)
+
+        val paidExpired = paidMonthlyAfterTrial.copy(
+            referenceNowMillis = now + (30L * SubscriptionStatus.DAY_MILLIS) + 1000L
+        )
+        assertEquals(0, paidExpired.paidDaysRemaining)
+        assertFalse(paidExpired.isRechargeReminderDue)
+        assertTrue(paidExpired.isPaidExpired)
+        assertFalse(paidExpired.hasActiveAccess)
     }
 
     @Test

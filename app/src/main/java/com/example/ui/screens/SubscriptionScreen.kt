@@ -23,7 +23,9 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
@@ -32,6 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -48,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -62,6 +66,9 @@ import com.example.domain.model.SubscriptionStatus
 import com.example.ui.theme.AlignedEmerald
 import com.example.ui.theme.DisplayCinzelFamily
 import com.example.ui.theme.MonoClockFamily
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,13 +90,22 @@ fun SubscriptionScreen(
     val activity = context as? Activity
     var selectedPlan by remember(subscriptionStatus.activePlan) {
         mutableStateOf(
-            if (subscriptionStatus.activePlan == SubscriptionPlan.MONTHLY_19) SubscriptionPlan.MONTHLY_19
-            else SubscriptionPlan.YEARLY_199
+            if (subscriptionStatus.activePlan == SubscriptionPlan.MONTHLY_29) SubscriptionPlan.MONTHLY_29
+            else SubscriptionPlan.YEARLY_299
         )
     }
     var selectedPaymentOption by remember(subscriptionStatus.selectedPaymentOption) {
         mutableStateOf(subscriptionStatus.selectedPaymentOption)
     }
+    val expiryDateLabel = remember(subscriptionStatus.paidExpiresAtMillis) {
+        if (subscriptionStatus.paidExpiresAtMillis > 0L) {
+            Instant.ofEpochMilli(subscriptionStatus.paidExpiresAtMillis)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+                .format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
+        } else null
+    }
+    val hasPlaySkuReady = billingState.isPlayStoreReady && billingState.productsById.isNotEmpty()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -97,10 +113,10 @@ fun SubscriptionScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (isPaywallLocked) {
-                            "3-Day Free Trial Ended"
-                        } else {
-                            stringResource(R.string.subscription_title)
+                        text = when {
+                            isPaywallLocked && subscriptionStatus.isPaidExpired -> "Plan Expired • Payment Mode"
+                            isPaywallLocked -> "Free Days Ended • Payment Mode"
+                            else -> stringResource(R.string.subscription_title)
                         },
                         style = MaterialTheme.typography.titleLarge.copy(fontFamily = DisplayCinzelFamily)
                     )
@@ -196,14 +212,22 @@ fun SubscriptionScreen(
                                 )
                                 Text(
                                     text = when {
-                                        isPaywallLocked -> "3-Day Free Trial Completed • Payment Required"
-                                        subscriptionStatus.isSubscriptionPaid -> "Paid Pro Membership Active"
+                                        isPaywallLocked && subscriptionStatus.isPaidExpired ->
+                                            "Subscription Ended • Recharge Required"
+                                        isPaywallLocked ->
+                                            "3-Day Free Trial Completed • Payment Mode"
+                                        subscriptionStatus.isRechargeReminderDue ->
+                                            "Recharge Soon • ${subscriptionStatus.paidDaysRemaining} Day(s) Remaining"
+                                        subscriptionStatus.hasActivePaidSubscription ->
+                                            "Active Plan • ${subscriptionStatus.paidDaysRemaining} Day(s) Remaining"
                                         subscriptionStatus.isInFreeTrial ->
                                             "3-Day Free Trial • ${subscriptionStatus.trialDaysRemaining} Day(s) Remaining"
+                                        subscriptionStatus.isFreeContinuationAfterTrial ->
+                                            "Trial Ended • Free Access Continues"
                                         else -> stringResource(R.string.subscription_trial_badge)
                                     },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isPaywallLocked) {
+                                    color = if (isPaywallLocked || subscriptionStatus.isRechargeReminderDue) {
                                         MaterialTheme.colorScheme.onErrorContainer
                                     } else {
                                         MaterialTheme.colorScheme.onPrimaryContainer
@@ -213,7 +237,7 @@ fun SubscriptionScreen(
                         }
 
                         Text(
-                            text = if (isPaywallLocked) "Continue Muslim Daily Pro" else "Muslim Daily Pro",
+                            text = if (isPaywallLocked) "Payment Mode • Muslim Daily Pro" else "Muslim Daily Pro",
                             style = MaterialTheme.typography.headlineMedium.copy(fontFamily = DisplayCinzelFamily)
                         )
 
@@ -226,44 +250,132 @@ fun SubscriptionScreen(
                         }
 
                         Text(
-                            text = if (isPaywallLocked) {
-                                "Your account's 3-day free login trial has finished. Choose Monthly (₹19/month) or Yearly (₹199/year) and select a payment option to unlock full access."
-                            } else {
-                                "Your login gives you 3 full days free across Prayer Times, Ramadan Companion, Suhoor Alarm, Qibla, Quran & AI Studio. Afterwards choose ₹19/month or ₹199/year."
+                            text = when {
+                                isPaywallLocked && subscriptionStatus.isPaidExpired ->
+                                    "Your paid days have ended. Recharge Monthly (₹29 / 30 days) or Yearly (₹299 / 365 days) to unlock access and track remaining days."
+                                isPaywallLocked ->
+                                    "Your 3-day free trial has ended and the app is now in Payment Mode. Select Monthly (₹29 / 30 days) or Yearly (₹299 / 365 days) below."
+                                subscriptionStatus.isFreeContinuationAfterTrial ->
+                                    "Your 3-day login trial is complete, and your free access continues while in pre-production. When production starts, Monthly (₹29 / 30 days) or Yearly (₹299 / 365 days) plans apply."
+                                else ->
+                                    "First 3 days free on login (and free access continues after 3 days until production payment launch). Monthly is ₹29/mo and Yearly is ₹299/yr."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        if (subscriptionStatus.isSubscriptionPaid) {
+                        if (subscriptionStatus.hasActivePaidSubscription) {
+                            val totalDays = subscriptionStatus.activePlan.durationDays.coerceAtLeast(1)
+                            val progress = (subscriptionStatus.paidDaysRemaining.toFloat() / totalDays.toFloat()).coerceIn(0f, 1f)
+                            val isWarning = subscriptionStatus.isRechargeReminderDue
                             Surface(
-                                color = AlignedEmerald.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, AlignedEmerald)
+                                color = if (isWarning) {
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                                } else {
+                                    AlignedEmerald.copy(alpha = 0.14f)
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isWarning) MaterialTheme.colorScheme.error else AlignedEmerald
+                                )
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column {
-                                        Text(
-                                            text = "Active: ${subscriptionStatus.activePlan.title}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = AlignedEmerald
-                                        )
-                                        Text(
-                                            text = "Payment: ${subscriptionStatus.selectedPaymentOption.title}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${subscriptionStatus.activePlan.title} • ${subscriptionStatus.paidDaysRemaining} Day(s) Left",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = if (isWarning) MaterialTheme.colorScheme.error else AlignedEmerald
+                                            )
+                                            Text(
+                                                text = (expiryDateLabel?.let { "Valid until $it • " } ?: "") +
+                                                    subscriptionStatus.selectedPaymentOption.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        TextButton(onClick = onCancelPreview) {
+                                            Text("End Preview")
+                                        }
                                     }
-                                    TextButton(onClick = onCancelPreview) {
-                                        Text("End Paid Preview")
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        strokeCap = StrokeCap.Round,
+                                        color = if (isWarning) MaterialTheme.colorScheme.error else AlignedEmerald,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(7.dp)
+                                    )
+                                    if (isWarning) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.NotificationsActive,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Ending within 7 days! Please recharge below before expiry.",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!hasPlaySkuReady) {
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("payment_link_pending_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Payment Link Pending Production",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = "Live payment gateway links are not added yet and will be connected after production release. Free app access continues after the 3-day trial until production, or you can preview ₹29/₹299 plans below.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
                             }
                         }
                     }
@@ -296,25 +408,25 @@ fun SubscriptionScreen(
 
             item {
                 PlanOptionCard(
-                    plan = SubscriptionPlan.MONTHLY_19,
-                    badgeText = if (isPaywallLocked) "Monthly Charge" else "After 3 Days Free",
-                    isSelected = selectedPlan == SubscriptionPlan.MONTHLY_19,
+                    plan = SubscriptionPlan.MONTHLY_29,
+                    badgeText = if (isPaywallLocked) "Monthly Charge" else "30 Days • ₹29",
+                    isSelected = selectedPlan == SubscriptionPlan.MONTHLY_29,
                     isCurrentActive = subscriptionStatus.isSubscriptionPaid &&
-                        subscriptionStatus.activePlan == SubscriptionPlan.MONTHLY_19,
-                    onClick = { selectedPlan = SubscriptionPlan.MONTHLY_19 },
-                    modifier = Modifier.testTag("plan_monthly_19")
+                        subscriptionStatus.activePlan == SubscriptionPlan.MONTHLY_29,
+                    onClick = { selectedPlan = SubscriptionPlan.MONTHLY_29 },
+                    modifier = Modifier.testTag("plan_monthly_29")
                 )
             }
 
             item {
                 PlanOptionCard(
-                    plan = SubscriptionPlan.YEARLY_199,
-                    badgeText = "Best Value • Save ₹29/yr",
-                    isSelected = selectedPlan == SubscriptionPlan.YEARLY_199,
+                    plan = SubscriptionPlan.YEARLY_299,
+                    badgeText = "Best Value • Save ₹49/yr",
+                    isSelected = selectedPlan == SubscriptionPlan.YEARLY_299,
                     isCurrentActive = subscriptionStatus.isSubscriptionPaid &&
-                        subscriptionStatus.activePlan == SubscriptionPlan.YEARLY_199,
-                    onClick = { selectedPlan = SubscriptionPlan.YEARLY_199 },
-                    modifier = Modifier.testTag("plan_yearly_199")
+                        subscriptionStatus.activePlan == SubscriptionPlan.YEARLY_299,
+                    onClick = { selectedPlan = SubscriptionPlan.YEARLY_299 },
+                    modifier = Modifier.testTag("plan_yearly_299")
                 )
             }
 
@@ -447,25 +559,30 @@ fun SubscriptionScreen(
 
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val isAlreadyThisPaidPlan = subscriptionStatus.isSubscriptionPaid &&
-                        subscriptionStatus.activePlan == selectedPlan
+                    val isAlreadyActiveAndNotExpiring = subscriptionStatus.hasActivePaidSubscription &&
+                        subscriptionStatus.activePlan == selectedPlan &&
+                        !subscriptionStatus.isRechargeReminderDue
                     Button(
                         onClick = { onSubscribe(activity, selectedPlan, selectedPaymentOption) },
-                        enabled = !isAlreadyThisPaidPlan,
+                        enabled = !isAlreadyActiveAndNotExpiring,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
                             .testTag("start_free_trial_button")
                     ) {
-                        val unit = if (selectedPlan == SubscriptionPlan.MONTHLY_19) "mo" else "yr"
+                        val unit = if (selectedPlan == SubscriptionPlan.MONTHLY_29) "mo" else "yr"
                         Text(
                             text = when {
-                                isAlreadyThisPaidPlan ->
-                                    "Active Plan (${selectedPlan.priceLabel}/$unit)"
-                                isPaywallLocked ->
+                                isAlreadyActiveAndNotExpiring ->
+                                    "Active (${subscriptionStatus.paidDaysRemaining} Day(s) Remaining)"
+                                hasPlaySkuReady && subscriptionStatus.isRechargeReminderDue ->
+                                    "Recharge ${selectedPlan.priceLabel}/$unit (+${selectedPlan.durationDays} Days)"
+                                hasPlaySkuReady ->
                                     "Pay ${selectedPlan.priceLabel}/$unit via ${selectedPaymentOption.title.substringBefore(" ")}"
+                                subscriptionStatus.isRechargeReminderDue ->
+                                    "Recharge Preview • +${selectedPlan.durationDays} Days (${selectedPlan.priceLabel})"
                                 else ->
-                                    "Subscribe Now • ${selectedPlan.priceLabel}/$unit (${selectedPaymentOption.title.substringBefore(" ")})"
+                                    "Activate Preview • ${selectedPlan.priceLabel}/$unit (${selectedPlan.durationDays} Days)"
                             },
                             style = MaterialTheme.typography.titleMedium
                         )
@@ -480,10 +597,10 @@ fun SubscriptionScreen(
                         Text("Restore Google Play Purchases")
                     }
 
-                    val billingNote = if (billingState.isPlayStoreReady && billingState.productsById.isNotEmpty()) {
+                    val billingNote = if (hasPlaySkuReady) {
                         "Billed securely via Google Play (${selectedPaymentOption.title})."
                     } else {
-                        "Google Play Billing configured (Monthly ₹19 / Yearly ₹199 • ${selectedPaymentOption.title}). Confirming updates your cloud subscription status when Play Console SKUs are in sandbox preview."
+                        "Pre-production mode: No live payment link is attached yet (will be added after production). Activating preview records ${selectedPlan.durationDays} days and enables the 7-day recharge reminder."
                     }
                     Text(
                         text = billingNote,
